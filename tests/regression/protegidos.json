@@ -55,7 +55,6 @@
   "templates/README.md": "3458df1a3bc9232454b7ce5eb721b24aa229524fa2da02370afc6103991c33f9",
   "tools/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "tools/make_glp1_synthetic.py": "859084fbee12d53ebc9345c038c8a5f3853b37a85ce563cfa809d5bbaf154f3e",
-  "tools/make_machotes.py": "9afe434594bda0152d0f70b804d6d5b808246da9236cabed0bb97d10650510ac",
   "tools/make_raw_glp1_synthetic.py": "9664f46bbe9578335ee6ab9b9916638f22bd42bd502249bb6dd45af8fdc1fb45",
   "tools/make_raw_synthetic.py": "42e1e9432446dd4a4fa4f70ae03565e97837527975716b5ac7d4d3ea260a75d8",
   "tools/make_realistic_samples.py": "537cf0f0802bf22b6bd807e4bc54065345f3059c6808da47fcbd81b886470f89"
@@ -110,8 +109,8 @@
    "sha256": "03633d62850ad4d7dad29ad4c60956284a6d7b7b2c9e54707f93eec5b6c2ac9a"
   },
   "backend/app/web/service.py": {
-   "motivo": "Fase 7 (validación de entradas): un libro sin el formato esperado (ImportRejected) se traduce a ServiceError 400 con mensaje comprensible en _run_engine, y «Falta la plantilla» responde 409 en lugar de 500; sin otros cambios de comportamiento. Requiere revisión del propietario en el PR. Antes — Bloque integral: escenario y plan de la corrida, generate con Plan (diseño adaptativo y QA integral), vigencia por huella de entradas, vista previa, escenarios propios; bloquea la descarga de un reporte desactualizado Antes — Fase 5 (RQ-19): generate(anexo) decide si el anexo va en el PPTX (flag o petición expresa) y siempre deja anexo_calidad.json. Antes — Fase 5: anexo de calidad de datos (clave anexo_calidad en el análisis y archivo anexo_calidad.json descargable). Fase 4: añade la clave escenarios_indicador al análisis (solo lectura; el panel falla sin bloquear). Antes — Fase 3A-3: pasa la declaración de uso de IA a la generación y permite descargar procedencia.json y procedencia_error.json",
-   "sha256": "faecd39a880fbe17a47dd7739ec625a2f4f9073f5f8b7e316231ac4d96b53136"
+   "motivo": "Machote de carga en formato de datos crudos (ventas/catalogo/negados[/trafico], los mismos encabezados que los crudo_ejemplo): el botón «Descargar machote» entregaba el formato antiguo por bloques. Autorizado por el propietario (2 dic 2026). make_machotes.py: nuevo make_crudo() y opción --bloques para el formato antiguo; service.machote() usa make_crudo(). Antes — Fase 7 (validación de entradas): un libro sin el formato esperado (ImportRejected) se traduce a ServiceError 400 con mensaje comprensible en _run_engine, y «Falta la plantilla» responde 409 en lugar de 500; sin otros cambios de comportamiento. Requiere revisión del propietario en el PR. Antes — Bloque integral: escenario y plan de la corrida, generate con Plan (diseño adaptativo y QA integral), vigencia por huella de entradas, vista previa, escenarios propios; bloquea la descarga de un reporte desactualizado Antes — Fase 5 (RQ-19): generate(anexo) decide si el anexo va en el PPTX (flag o petición expresa) y siempre deja anexo_calidad.json. Antes — Fase 5: anexo de calidad de datos (clave anexo_calidad en el análisis y archivo anexo_calidad.json descargable). Fase 4: añade la clave escenarios_indicador al análisis (solo lectura; el panel falla sin bloquear). Antes — Fase 3A-3: pasa la declaración de uso de IA a la generación y permite descargar procedencia.json y procedencia_error.json",
+   "sha256": "8546be740ec924e98a2d19abd176c5174b0324df220d3f0e07a2f8959c7c96f3"
   },
   "frontend/index.html": {
    "motivo": "Fase 6 (diseño adaptativo de la interfaz, solo CSS y un contenedor de la vista previa): contención del contenido, tarjetas con desplazamiento propio cuando una tabla no cabe, controles táctiles de al menos 24 px y vista previa desplazable en móvil; sin cambios de lógica ni de resultados. Requiere revisión del propietario en el PR. Antes — Bloque integral: escenario, etapas del flujo, calidad por severidad con motivo y acción, vista previa navegable y aviso de resultados desactualizados en el paso Generar Antes — Fase 5 (RQ-19): casilla para incluir el anexo como última diapositiva. Antes — Fase 5: panel del anexo de calidad, etiqueta de revisión estructural (AC-15) y descarga robusta (INC-001: nombre y tipo no dependen del motor, validación del contenido). Fase 4: panel de escenarios E1/E2 e IND-01 en el paso Validar (solo se agrega; no cambia cifras ni láminas); avisos del escenario (auditoría independiente). Antes — cambio del usuario (commit 67fd179): descarga con validación ZIP y MIME",
@@ -124,6 +123,10 @@
   "tools/build_site.py": {
    "motivo": "Fase 3A-1: estampado del SHA del commit en backend/app/_build_info.json dentro de app.zip (commit_info, BUILD_INFO) y detección de +dirty sobre todas las rutas que alteran el artefacto (PACKAGED: incluye build_site.py, pages.yml y legacy/); FRONTEND y LEGACY como constantes; sin fechas ni otros cambios en la compilación",
    "sha256": "094ae332f456364dd76e96fb6c97a5ec4da059ca9e061e2f19d958ce32b8190f"
+  },
+  "tools/make_machotes.py": {
+   "motivo": "Machote de carga en formato de datos crudos (ventas/catalogo/negados[/trafico], los mismos encabezados que los crudo_ejemplo): el botón «Descargar machote» entregaba el formato antiguo por bloques. Autorizado por el propietario (2 dic 2026). make_machotes.py: nuevo make_crudo() y opción --bloques para el formato antiguo; service.machote() usa make_crudo().",
+   "sha256": "5399e893c41a513c3a8caa372043a6dede40866bf04325791e1bc609680e1bca"
   }
  },
  "base": "6e1104d",
