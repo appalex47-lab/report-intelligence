@@ -414,10 +414,25 @@ def result_info(run_id: str, passed: bool | None = None) -> dict:
     r = {"ia_log": (out / "ia_log.json").exists(), "qa": qa, "qa_passed": ok, "downloadable": ok, "pptx": pptx.name if pptx else None, "pdf": pdf.name if pdf else None,
             "slides": pngs, "trends": json.loads((out / "trends.json").read_text(encoding="utf-8")) if (out / "trends.json").exists() else []}
     r.update(P.estado_resultado(run_id, ok))                      # vigencia, QA integral y downloadable (un reporte desactualizado no se descarga)
+    r["forzable"] = (not ok) and r["vigente"] is not False and bool(pptx or pdf)      # QA rechazado pero vigente: se puede exportar a propósito para corregirlo a mano
     return r
 
 
-def file_path(run_id: str, name: str) -> Path:
+def _qa_aprobado(out: Path) -> bool:
+    return bool(json.loads((out / "qa_report.json").read_text(encoding="utf-8")).get("passed"))
+
+
+def nombre_descarga(run_id: str, name: str, forzar: bool = False) -> str:
+    """Nombre con que se entrega el archivo: una exportación forzada con el QA rechazado lleva `_QA_NO_APROBADO` para que no se confunda con un reporte aprobado."""
+    out = _dir(run_id) / "out"
+    if forzar and name.lower().endswith((".pptx", ".pdf")) and (out / "qa_report.json").is_file() and not _qa_aprobado(out):
+        p = Path(name)
+        return f"{p.stem}_QA_NO_APROBADO{p.suffix}"
+    return name
+
+
+def file_path(run_id: str, name: str, forzar: bool = False) -> Path:
+    """`forzar`: exporta el PPTX/PDF aunque el QA lo haya rechazado, para corregirlo a mano. No levanta el bloqueo de un reporte desactualizado."""
     out = _dir(run_id) / "out"
     from . import plan_service as P
     if not out.is_dir():
@@ -431,10 +446,28 @@ def file_path(run_id: str, name: str) -> Path:
         raise ServiceError("Archivo no permitido.", 404)
     if not p.is_file() or p.resolve().parent != base.resolve():
         raise ServiceError("Archivo no encontrado.", 404)
-    if name.lower().endswith((".pptx", ".pdf")) and not json.loads((out / "qa_report.json").read_text(encoding="utf-8")).get("passed"):
-        raise ServiceError("Descarga bloqueada: el QA no aprobó el reporte.", 403)
+    if name.lower().endswith((".pptx", ".pdf")) and not _qa_aprobado(out):
+        if not forzar:
+            raise ServiceError("Descarga bloqueada: el QA no aprobó el reporte. Puedes exportarlo de todos modos y corregirlo a mano.", 403)
+        P.verificar_descarga(run_id, name)                          # un reporte desactualizado sigue bloqueado: hay que volver a generarlo
+        _registrar_exportacion_forzada(out, name)
+        return p
     P.verificar_descarga(run_id, name)
     return p
+
+
+def _registrar_exportacion_forzada(out: Path, name: str) -> None:
+    """Deja constancia (append) de que se exportó con el QA rechazado: archivo, fecha y errores vigentes."""
+    import datetime as dt
+    try:
+        qa = json.loads((out / "qa_report.json").read_text(encoding="utf-8"))
+        errores = [{"id": i.get("id"), "diapositiva": i.get("slide")} for i in qa.get("issues", []) if i.get("severity") == "error"]
+        f = out / "exportaciones_forzadas.json"
+        previas = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+        previas.append({"archivo": name, "fecha": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "errores_qa": errores})
+        f.write_text(json.dumps(previas, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:                                               # la constancia nunca debe impedir la exportación pedida
+        pass
 
 
 def machote(unit: str, periodicity: str, year: int, index: int, example: bool = False) -> Path:
