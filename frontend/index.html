@@ -263,7 +263,7 @@ const entornoIntegrado = () => /;\s*wv\)|FBAN|FBAV|Instagram|MicroMessenger|Line
    administrador de descargas. Es la salida para equipos donde la descarga normal termina como «data.htm» (INC-001). Es opcional: se activa en la pantalla. */
 const puedeGuardarComo = () => typeof window.showSaveFilePicker === "function" && window.top === window.self;
 const guardarComoActivo = () => { try{ return localStorage.getItem("ri.guardarComo") === "1" }catch{ return false } };
-const guardarComoHtml = () => puedeGuardarComo() ? `<label class="sub" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" class="guardar-como" ${guardarComoActivo()?"checked":""}> Elegir dónde guardar los archivos (actívalo si tu navegador los descarga como «data.htm»)</label>` : "";
+const guardarComoHtml = () => puedeGuardarComo() ? `<label class="sub" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" class="guardar-como" style="width:24px;height:24px;min-width:24px;flex:none" ${guardarComoActivo()?"checked":""}> Elegir dónde guardar los archivos (actívalo si tu navegador los descarga como «data.htm»)</label>` : "";
 function bindGuardarComo(root){
   root.querySelectorAll(".guardar-como").forEach(c => c.onchange = () => { try{ localStorage.setItem("ri.guardarComo", c.checked ? "1" : "0") }catch{ /* sin almacenamiento */ } toast(c.checked ? "Ahora se te preguntará dónde guardar cada archivo." : "Descarga normal activada."); });
 }
