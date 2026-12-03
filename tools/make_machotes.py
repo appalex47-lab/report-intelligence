@@ -371,6 +371,130 @@ def leeme(wb, unidad: str, period: Period, example: bool):
     return ws
 
 
+# ----------------------------------------------------------------------------------------------------------------- datos crudos
+# Formato vigente de carga (docs/CONTRATO_DATOS.md): una hoja por tabla, una fila por registro. Los encabezados son EXACTAMENTE los de
+# los archivos «crudo_ejemplo» (data/ejemplos/) y los que lee `backend/app/raw/`.
+CRUDO_HOJAS = {
+    "aetops": {
+        "ventas": [("fecha_pedido", "S"), ("id_pedido", "S"), ("id_paciente", "S"), ("paciente_nuevo", "S"), ("sku", "S"), ("canal", "S"),
+                   ("estado", "S"), ("sucursal", "O"), ("piezas", "S"), ("monto_venta", "S")],
+        "catalogo": [("sku", "S"), ("producto", "S"), ("linea", "S"), ("categoria", "S"), ("laboratorio", "O")],
+        "negados": [("producto", "S"), ("sku", "O"), ("alta", "S"), ("pedidos", "S"), ("cantidad_negada", "S"), ("monto_negado", "S")],
+    },
+    "glp1": {
+        "ventas": [("fecha_pedido", "S"), ("id_pedido", "S"), ("id_paciente", "S"), ("paciente_nuevo", "S"), ("sku", "S"), ("canal", "S"),
+                   ("estado", "S"), ("region", "O"), ("piezas", "S"), ("monto_venta", "S"), ("forma_pago", "S"), ("modo_entrega", "S"),
+                   ("programa_lealtad", "O")],
+        "catalogo": [("sku", "S"), ("producto", "S"), ("categoria", "O")],
+        "trafico": [("mes", "S"), ("vista", "S"), ("valor", "O"), ("sku", "O"), ("visitas", "S"), ("usuarios", "O"), ("usuarios_nuevos", "O"),
+                    ("usuarios_recurrentes", "O"), ("vistas_producto", "O"), ("add_to_cart", "O"), ("begin_checkout", "O"), ("compras", "O"),
+                    ("carritos_abandonados", "O"), ("sesiones_rebote", "O"), ("segundos_interaccion_total", "O")],
+        "negados": [("producto", "S"), ("sku", "O"), ("alta", "O"), ("pedidos", "S"), ("cantidad_negada", "S"), ("monto_negado", "S")],
+    },
+}
+CRUDO_NOTAS = {
+    "fecha_pedido": "Fecha del pedido (dd/mm/aaaa).", "id_pedido": "Id del pedido; una fila por línea de pedido (mismo id puede repetirse con otro sku).",
+    "id_paciente": "Id ANÓNIMO del paciente (hash). Nunca nombres ni datos de contacto.", "paciente_nuevo": "SI o NO: SI = primer pedido HISTÓRICO del paciente.",
+    "sku": "Llave común con el catálogo. Todo sku de ventas debe existir en catalogo.", "canal": "Ej.: ECOMMERCE, APP FESA, LLAMADAS GOOGLE, WHATSAPP.",
+    "estado": "Estado de la república.", "sucursal": "Opcional.", "region": "Opcional; si falta se usa estado.", "piezas": "Entero.",
+    "monto_venta": "Número sin $ ni comas de texto; tal como viene de la extracción (sin IVA/estatus).",
+    "forma_pago": "Ej.: Tarjeta de Credito.", "modo_entrega": "Ej.: A domicilio.", "programa_lealtad": "Opcional.",
+    "producto": "Nombre del producto.", "linea": "AE-A, AE-B, AE-C o HYR. Un sku = una línea y una categoría.", "categoria": "Un sku = una categoría.",
+    "laboratorio": "Opcional.", "alta": "Línea (AE-A, AE-B, AE-C, HYR).", "pedidos": "Pedidos en que se negó el producto.",
+    "cantidad_negada": "Piezas negadas.", "monto_negado": "Monto negado.", "mes": "Primer día del mes (o AAAA-MM).",
+    "vista": "general | edad | sexo | dispositivo | fuente | estado.", "valor": "Elemento de la vista (ej. 25-34). Vacío en vista=general.",
+    "visitas": "Sesiones.",
+}
+CRUDO_EJEMPLO = {
+    "aetops": {
+        "ventas": [["2026-09-03", "EJ-0001", "P000001", "SI", 1001, "ECOMMERCE", "JALISCO", "GUADALAJARA", 1, 1500.0],
+                   ["2026-09-04", "EJ-0002", "P000002", "NO", 1002, "WHATSAPP", "CDMX", "CDMX SUR", 2, 3200.5]],
+        "catalogo": [[1001, "PRODUCTO DE EJEMPLO A", "AE-A", "ONCOLOGIA", "LAB EJEMPLO"], [1002, "PRODUCTO DE EJEMPLO B", "HYR", "INFECTOLOGIA", "LAB EJEMPLO"]],
+        "negados": [["PRODUCTO DE EJEMPLO A", "1001", "AE-A", 3, 4, 6000.0]],
+    },
+    "glp1": {
+        "ventas": [["2026-09-03", "EJ-0001", "P000001", "SI", "GLP-EJ-1", "ECOMMERCE", "JALISCO", "OCCIDENTE", 1, 4500.0, "Tarjeta de Credito", "A domicilio", ""]],
+        "catalogo": [["GLP-EJ-1", "Producto de ejemplo", "GLP-1"]],
+        "trafico": [["2026-09-01", "general", "", "", 1000, 800, 300, 500, 5000, 200, 120, 30, 170, 20, 90000]],
+        "negados": [["PRODUCTO DE EJEMPLO", "GLP-EJ-1", "", 2, 2, 8000.0]],
+    },
+}
+
+
+def _ventana_texto(period: Period) -> str:
+    y, i = period.year, period.index
+    if period.periodicity == "mensual":
+        ant = f"{month_cap(((i - 2) % 12) + 1)} {y if i > 1 else y - 1}"
+        return f"{month_cap(i)} {y} (periodo), {ant} (anterior) y {month_cap(i)} {y - 1} (mismo mes del año anterior)"
+    ant = f"Q{i - 1 if i > 1 else 4} {y if i > 1 else y - 1}"
+    return f"Q{i} {y} (periodo), {ant} (anterior) y Q{i} {y - 1} (mismo trimestre del año anterior)"
+
+
+def crudo_machote(unit: str, period: Period, example=False) -> openpyxl.Workbook:
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for hoja, cols in CRUDO_HOJAS[unit].items():
+        ws = wb.create_sheet(hoja)
+        for k, (nom, req) in enumerate(cols, 1):
+            c = ws.cell(row=1, column=k, value=nom)
+            c.font, c.fill, c.border = WHITE, HEAD, BOX
+            c.alignment = Alignment(horizontal="center", vertical="center")
+            c.comment = Comment(f"{'OBLIGATORIA' if req == 'S' else 'Opcional'}. {CRUDO_NOTAS.get(nom, '')}".strip(), "Report Intelligence")
+            L = get_column_letter(k)
+            ws.column_dimensions[L].width = max(14, len(nom) + 4)
+            if nom in ("id_pedido", "id_paciente", "sku"):
+                ws.column_dimensions[L].number_format = "@"          # que Excel no convierta ni recorte ids
+            elif nom in ("fecha_pedido", "mes"):
+                ws.column_dimensions[L].number_format = "yyyy-mm-dd"
+        ws.freeze_panes = "A2"
+        if hoja == "ventas":
+            names = [n for n, _ in cols]
+            L = get_column_letter(names.index("paciente_nuevo") + 1)
+            dv = DataValidation(type="list", formula1='"SI,NO"', allow_blank=True, showErrorMessage=True, errorTitle="Valor no válido", error="Escribe SI o NO.")
+            ws.add_data_validation(dv)
+            dv.add(f"{L}2:{L}200000")
+        for r, fila in enumerate(CRUDO_EJEMPLO[unit].get(hoja, []) if example else [], 2):
+            for k, v in enumerate(fila, 1):
+                if v == "":
+                    v = None
+                if isinstance(v, str) and len(v) == 10 and v[4] == "-" and v[7] == "-" and cols[k - 1][0] in ("fecha_pedido", "mes"):
+                    import datetime as _dt
+                    v = _dt.datetime.strptime(v, "%Y-%m-%d")
+                ws.cell(row=r, column=k, value=v)
+    ws = wb.create_sheet("instrucciones")
+    lineas = [
+        (f"Machote de carga · {'AETOPS' if unit == 'aetops' else 'GLP-1'} · {'mensual' if period.periodicity == 'mensual' else 'trimestral'}", True),
+        (f"Periodo del reporte: {labels(period)['neg']}", False),
+        (f"Ventana de datos en ventas{' y tráfico' if unit == 'glp1' else ''}: {_ventana_texto(period)}.", False),
+        ("", False),
+        ("Una hoja por tabla, una fila por registro. No cambies los nombres de las hojas ni de las columnas (la fila 1).", False),
+        ("Columnas obligatorias: ver el comentario de cada encabezado (OBLIGATORIA / Opcional).", False),
+        ("Si no hay dato, deja la celda vacía: no escribas 0, #N/A ni texto.", False),
+        ("Un sku = una línea y una categoría en catalogo; todo sku de ventas debe existir en catalogo.", False),
+        ("Ids de paciente anónimos (hash). IVA, estatus, cancelaciones y devoluciones no se contemplan: monto_venta tal como viene.", False),
+        ("Metas: se capturan en la herramienta, no en este archivo.", False),
+        ("Referencia de formato: contrato de datos (docs/CONTRATO_DATOS.md).", False),
+    ]
+    if unit == "glp1":
+        lineas.insert(9, ("trafico: una fila por mes × vista × valor × (sku opcional). sku vacío = nivel sitio; lleno = por producto (solo vistas edad y sexo).", False))
+    for r, (t, b) in enumerate(lineas, 1):
+        c = ws.cell(row=r, column=1, value=t)
+        c.font = Font(bold=b, size=13 if b else 11)
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.column_dimensions["A"].width = 110
+    return wb
+
+
+def make_crudo(unit: str, period: Period, out: Path, example=False) -> Path:
+    wb = crudo_machote(unit, period, example)
+    tag = (f"{month_cap(period.index)}_{period.year}" if period.periodicity == "mensual" else f"Q{period.index}_{period.year}")
+    name = f"MACHOTE_{unit.upper()}_{period.periodicity}_{tag}{'_EJEMPLO' if example else ''}.xlsx"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / name
+    wb.save(path)
+    return path
+
+
 def make(unit: str, period: Period, out: Path, example=False) -> Path:
     wb = aetops_machote(period, example) if unit == "aetops" else glp1_machote(period, example)
     tag = (f"{month_cap(period.index)}_{period.year}" if period.periodicity == "mensual" else f"Q{period.index}_{period.year}")
@@ -389,12 +513,13 @@ def main() -> None:
     ap.add_argument("--salida", type=Path, default=Path("machotes"))
     ap.add_argument("--ejemplo", action="store_true")
     ap.add_argument("--todos", action="store_true")
+    ap.add_argument("--bloques", action="store_true", help="formato antiguo por bloques (por omisión: datos crudos, el vigente)")
     a = ap.parse_args()
     y, i = a.periodo.split("-")
     combos = [(u, p) for u in ("aetops", "glp1") for p in ("mensual", "trimestral")] if a.todos else [(a.unidad, a.periodicidad)]
     for u, p in combos:
         idx = int(i) if p == "mensual" else ((int(i) - 1) // 3 + 1 if int(i) > 4 else int(i))
-        print(make(u, Period("AETOPS" if u == "aetops" else "GLP1", p, int(y), idx), a.salida, a.ejemplo))
+        print((make if a.bloques else make_crudo)(u, Period("AETOPS" if u == "aetops" else "GLP1", p, int(y), idx), a.salida, a.ejemplo))
 
 
 if __name__ == "__main__":

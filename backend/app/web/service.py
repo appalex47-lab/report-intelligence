@@ -438,7 +438,7 @@ def file_path(run_id: str, name: str) -> Path:
 
 
 def machote(unit: str, periodicity: str, year: int, index: int, example: bool = False) -> Path:
-    """Genera el machote de captura del periodo (tools/make_machotes.py) y devuelve la ruta del .xlsx."""
+    """Genera el machote de carga del periodo (datos crudos: ventas/catálogo/negados[/tráfico]; tools/make_machotes.py) y devuelve la ruta del .xlsx."""
     import importlib.util
     import tempfile
     spec = importlib.util.spec_from_file_location("make_machotes", ROOT / "tools" / "make_machotes.py")
@@ -449,7 +449,7 @@ def machote(unit: str, periodicity: str, year: int, index: int, example: bool = 
     st = {"unit": unit, "periodicity": periodicity, "year": year, "index": index}
     if unit not in ("aetops", "glp1") or periodicity not in ("mensual", "trimestral") or not (1 <= index <= (12 if periodicity == "mensual" else 4)):
         raise ServiceError("Periodo no válido.")
-    return mod.make(unit, period_of(st), Path(tempfile.mkdtemp(prefix="machote_")), example)
+    return mod.make_crudo(unit, period_of(st), Path(tempfile.mkdtemp(prefix="machote_")), example)
 
 
 # ------------------------------------------------------------------ plantillas (se cargan una vez; no se versionan: llevan marca)
