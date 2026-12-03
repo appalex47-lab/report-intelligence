@@ -93,8 +93,8 @@ def result(rid: str):
 
 
 @app.get("/api/runs/{rid}/files/{name}")
-def files(rid: str, name: str):
-    return FileResponse(S.file_path(rid, name), filename=name if not name.endswith(".png") else None)
+def files(rid: str, name: str, forzar: bool = False):
+    return FileResponse(S.file_path(rid, name, forzar), filename=S.nombre_descarga(rid, name, forzar) if not name.endswith(".png") else None)
 
 
 @app.get("/api/templates")

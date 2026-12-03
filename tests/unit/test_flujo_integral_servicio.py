@@ -223,6 +223,30 @@ def test_un_escenario_que_exige_una_diapositiva_que_no_hay_bloquea_la_exportacio
     assert g["qa_passed"] and g["downloadable"] and call(bridge, "GET", f"/api/runs/{rid}/files/{g['pptx']}")["status"] == 200
 
 
+def test_con_el_qa_rechazado_se_puede_exportar_a_proposito_para_corregir_a_mano(br):
+    from pptx import Presentation
+    bridge, S, _ = br
+    rid = nuevo(br)
+    base = call(bridge, "GET", "/api/escenarios-reporte")["json"]["catalogo"][0]
+    call(bridge, "PUT", "/api/escenarios-reporte/exige", {"nombre": "Exige engagement", "perfil": "*", "profundidad": "ejecutivo", "tipo_conclusion": "acciones_priorizadas",
+                                                        "orden_narrativo": base["orden_narrativo"] + ["engagement_digital"], "tipos_obligatorios": base["tipos_obligatorios"] + ["engagement_digital"]})
+    call(bridge, "PUT", f"/api/runs/{rid}/plan", {"escenario_id": "exige"})
+    j = generar(br, rid)["json"]
+    assert j["qa_passed"] is False and j["downloadable"] is False and j["forzable"] is True
+    sin = call(bridge, "GET", f"/api/runs/{rid}/files/{j['pptx']}")
+    assert sin["status"] == 403 and "QA no aprobó" in sin["error"]                                 # por omisión sigue bloqueado
+    f = call(bridge, "GET", f"/api/runs/{rid}/files/{j['pptx']}", {"forzar": "1"})
+    assert f["status"] == 200 and f["name"].endswith("_QA_NO_APROBADO.pptx")                        # el nombre delata que no pasó el QA
+    assert len(Presentation(f["file"]).slides) > 0                                                  # y el archivo se abre para corregirlo
+    reg = json.loads((S._dir(rid) / "out" / "exportaciones_forzadas.json").read_text(encoding="utf-8"))
+    assert reg[0]["archivo"] == j["pptx"] and reg[0]["errores_qa"]                                  # queda constancia con los errores vigentes
+    call(bridge, "PUT", f"/api/runs/{rid}/plan", {"escenario_id": "aetops-mensual"})
+    g = generar(br, rid)["json"]
+    assert g["qa_passed"] and g["downloadable"] and g["forzable"] is False                          # aprobado: no hay nada que forzar
+    ok = call(bridge, "GET", f"/api/runs/{rid}/files/{g['pptx']}", {"forzar": "1"})
+    assert ok["status"] == 200 and "QA_NO_APROBADO" not in ok["name"]
+
+
 def test_crud_de_escenarios_y_errores_claros(br):
     bridge = br[0]
     cat = call(bridge, "GET", "/api/escenarios-reporte")["json"]

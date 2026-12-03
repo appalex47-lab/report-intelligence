@@ -89,7 +89,8 @@ def result(m, body, up):
 
 @route("GET", r"/api/runs/(\w+)/files/([^/]+)")
 def files(m, body, up):
-    return _file(S.file_path(m[1], m[2]))
+    forzar = str((body or {}).get("forzar", "")).lower() in ("1", "true", "si")
+    return _file(S.file_path(m[1], m[2], forzar), S.nombre_descarga(m[1], m[2], forzar))
 
 
 @route("POST", r"/api/runs/(\w+)/ia/check")
