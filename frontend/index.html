@@ -259,6 +259,25 @@ function validarArchivo(ext, bytes){
   return null;
 }
 const entornoIntegrado = () => /;\s*wv\)|FBAN|FBAV|Instagram|MicroMessenger|Line\/|Teams\/|Outlook/i.test(navigator.userAgent || "");
+/* «Guardar como…»: con el selector de archivos del navegador (Chrome/Edge de escritorio) el archivo lo escribimos nosotros con el nombre elegido, sin pasar por el
+   administrador de descargas. Es la salida para equipos donde la descarga normal termina como «data.htm» (INC-001). Es opcional: se activa en la pantalla. */
+const puedeGuardarComo = () => typeof window.showSaveFilePicker === "function" && window.top === window.self;
+const guardarComoActivo = () => { try{ return localStorage.getItem("ri.guardarComo") === "1" }catch{ return false } };
+const guardarComoHtml = () => puedeGuardarComo() ? `<label class="sub" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" class="guardar-como" ${guardarComoActivo()?"checked":""}> Elegir dónde guardar los archivos (actívalo si tu navegador los descarga como «data.htm»)</label>` : "";
+function bindGuardarComo(root){
+  root.querySelectorAll(".guardar-como").forEach(c => c.onchange = () => { try{ localStorage.setItem("ri.guardarComo", c.checked ? "1" : "0") }catch{ /* sin almacenamiento */ } toast(c.checked ? "Ahora se te preguntará dónde guardar cada archivo." : "Descarga normal activada."); });
+}
+async function guardarConSelector(name, ext, mime, bytes){
+  if(!puedeGuardarComo()) return false;
+  try{
+    const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "." + ext, accept: { [mime]: ["." + ext] } }] });
+    const w = await h.createWritable(); await w.write(bytes); await w.close();
+    toast("Guardado: " + h.name);
+    return true;
+  }catch(e){
+    return !!(e && e.name === "AbortError");               // cancelar el cuadro no descarga nada; cualquier otro fallo cae a la descarga normal
+  }
+}
 async function download(path, query = null){
   try{
     const f = await fetchFile(path, query);
@@ -270,6 +289,7 @@ async function download(path, query = null){
     const name = nombreSeguro(f.name, ext);
     const mime = DESCARGAS[ext] || "application/octet-stream";
     if(entornoIntegrado()) toast("Estás en un navegador integrado de otra app: si la descarga no se guarda como ." + ext + ", abre este sitio en Chrome o Safari.");
+    if(guardarComoActivo() && await guardarConSelector(name, ext, mime, bytes)) return;
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     const a = document.createElement("a");
     a.href = url; a.download = name; a.rel = "noopener";
@@ -521,8 +541,9 @@ function vLoad(box){
       <label class="f">Año<input id="y" type="number" value="${year}" min="2000" max="2100" ${lock?"disabled":""}></label>
       <label class="f" id="iw">${per==="mensual"?"Mes":"Trimestre"}<select id="i" ${lock?"disabled":""}></select></label>
     </div>
-    <div class="row"><span class="sub">¿Aún no tienes el archivo? Descarga el machote de captura del periodo.</span>
+    <div class="row"><span class="sub">¿Aún no tienes el archivo? Descarga el machote de carga del periodo.</span>
       <button class="btn" id="mach">Descargar machote (.xlsx)</button></div>
+    ${guardarComoHtml()}
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Cargar libro de Excel">
       ${r?.filename?`<strong>${esc(r.filename)}</strong><div class="sub">Haz clic o suelta otro archivo para reemplazarlo</div>`:`<strong>Suelta aquí el libro .xlsx</strong><div class="sub">o haz clic para elegirlo · hasta 25 MB · sin macros</div>`}
       <input id="file" type="file" accept=".xlsx" hidden>
@@ -538,6 +559,7 @@ function vLoad(box){
     if(cur > sel.options.length) sel.value = "1";
   };
   fillIdx(); $("#p").onchange = fillIdx;
+  bindGuardarComo(box);
   $("#mach").onclick = () => download("/machote", {unit:$("#u").value, periodicity:$("#p").value, year:$("#y").value, index:$("#i").value});
   const drop = $("#drop"), file = $("#file");
   drop.onclick = () => file.click();
@@ -942,9 +964,11 @@ function outView(host, r){
     ${integral ? "" : issues.map(i=>`<div class="find"><span class="sev ${i.severity==="error"?"block":"warn"}">${esc(i.severity.toUpperCase())}</span><div><code>${esc(i.id)}</code> ${esc(i.message)}${i.slide?` <span class="sub">(diap. ${i.slide})</span>`:""}</div></div>`).join("")}
     <div class="row"><button class="mini" data-dl="narrative.json">narrative.json</button><button class="mini" data-dl="qa_report.json">qa_report.json</button><button class="mini" data-dl="manifest.json">manifest.json</button><button class="mini" data-dl="anexo_calidad.json">anexo_calidad.json</button>${integral?'<button class="mini" data-dl="slidespec.json">slidespec.json</button><button class="mini" data-dl="qa_integral.json">qa_integral.json</button><button class="mini" data-dl="plan_reporte.json">plan_reporte.json</button>':""}${r.ia_log?'<button class="mini" data-dl="ia_log.json">ia_log.json</button>':""}</div></div>
     ${integral && !obsoleto ? calidadHtml() : ""}${!obsoleto ? previewHtml() : ""}
+    ${guardarComoHtml() ? `<div class="card">${guardarComoHtml()}</div>` : ""}
     ${r.slides.length?`<div class="card grid"><strong>Diapositivas generadas</strong><div class="thumbs">${r.slides.map(n=>`<button class="mini" data-dl="${esc(n)}">${esc(n)}</button>`).join("")}</div></div>`:""}
     <div class="card"><strong>Tendencias del historial</strong>${trendsHtml(r.trends)}</div>`;
   host.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>download(`/runs/${id}/files/${encodeURIComponent(b.dataset.dl)}`));
+  bindGuardarComo(host);
   host.querySelectorAll("[data-dlf]").forEach(b=>b.onclick=()=>download(`/runs/${id}/files/${encodeURIComponent(b.dataset.dlf)}`, {forzar:"1"}));
   bindPreview();
 }

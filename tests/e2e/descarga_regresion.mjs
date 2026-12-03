@@ -25,10 +25,20 @@ try {
       const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
       window.fetchFile = async () => ({ name, buffer: bin.buffer });                  // el motor «devuelve» este nombre y estos bytes
     }, { name: c.name, b64: c.b64 });
+    if (c.selector) {                                                                    // «Elegir dónde guardar»: selector de archivos simulado (ok | cancelar | falla)
+      await p.evaluate((modo) => {
+        localStorage.setItem("ri.guardarComo", "1"); window.__guardado = null;
+        window.showSaveFilePicker = async (op) => {
+          if (modo === "cancelar") throw new DOMException("cancelado", "AbortError");
+          if (modo === "falla") throw new DOMException("sin activación", "SecurityError");
+          return { name: op.suggestedName, createWritable: async () => { const partes = []; return { write: async (b) => { partes.push(b); }, close: async () => { window.__guardado = { nombre: op.suggestedName, tipos: op.types, bytes: partes.reduce((n, b) => n + b.byteLength, 0) }; } }; } };
+        };
+      }, c.selector);
+    }
     const espera = p.waitForEvent("download", { timeout: 3000 }).then((d) => d, () => null);
     await p.evaluate((path) => download(path), c.path);
     const d = await espera;
-    const r = { descarga: null, toast: await p.evaluate(() => (document.querySelector(".toast") || {}).textContent || ""), blobs: await p.evaluate(() => window.__blobs), revocadas_antes_de_5s: 0 };
+    const r = { guardado: c.selector ? await p.evaluate(() => window.__guardado) : null, descarga: null, toast: await p.evaluate(() => (document.querySelector(".toast") || {}).textContent || ""), blobs: await p.evaluate(() => window.__blobs), revocadas_antes_de_5s: 0 };
     if (d) {
       const ruta = `${outdir}/${c.id}__${d.suggestedFilename()}`;
       await d.saveAs(ruta);

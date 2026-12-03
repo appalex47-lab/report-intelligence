@@ -200,3 +200,22 @@ def test_los_archivos_reales_de_cada_formato_se_descargan_con_su_nombre_tipo_y_c
         assert len(Presentation(r["pptx"]["descarga"]["ruta"]).slides) >= 10 and zipfile.is_zipfile(r["pptx"]["descarga"]["ruta"])
         assert json.loads(Path(r["json"]["descarga"]["ruta"]).read_text(encoding="utf-8"))
 
+
+
+def test_guardar_como_escribe_con_el_selector_y_no_usa_el_enlace_de_descarga(navegador, tmp_path):
+    """«Elegir dónde guardar» (salida para equipos donde la descarga termina en data.htm): el archivo se escribe con el selector del navegador, nombre y tipo correctos."""
+    datos = pptx_valido()
+    r = ejecutar(navegador, tmp_path, [{"id": "s", "path": "/runs/abc/files/Resultados_AETOP_Noviembre_2026.pptx", "name": "Resultados_AETOP_Noviembre_2026.pptx", "b64": b64(datos), "selector": "ok"}])["s"]
+    assert r["guardado"] == {"nombre": "Resultados_AETOP_Noviembre_2026.pptx", "tipos": [{"description": ".pptx", "accept": {PPTX: [".pptx"]}}], "bytes": len(datos)}
+    assert r["descarga"] is None and r["blobs"] == []                                                # no hubo descarga por enlace
+
+
+def test_si_se_cancela_el_selector_no_se_descarga_nada(navegador, tmp_path):
+    r = ejecutar(navegador, tmp_path, [{"id": "c", "path": "/runs/abc/files/x.pptx", "name": "x.pptx", "b64": b64(pptx_valido()), "selector": "cancelar"}])["c"]
+    assert r["guardado"] is None and r["descarga"] is None and r["blobs"] == []
+
+
+def test_si_el_selector_falla_se_usa_la_descarga_normal(navegador, tmp_path):
+    datos = pptx_valido()
+    r = ejecutar(navegador, tmp_path, [{"id": "f", "path": "/runs/abc/files/x.pptx", "name": "x.pptx", "b64": b64(datos), "selector": "falla"}])["f"]
+    assert r["guardado"] is None and r["descarga"]["nombre"] == "x.pptx" and Path(r["descarga"]["ruta"]).read_bytes() == datos
